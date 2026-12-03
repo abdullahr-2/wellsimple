@@ -108,10 +108,11 @@ So: a 12-month pilot on about 100 to 150 repeat-prone wells per arm can reliably
 Smaller effects need a longer trial or a within-well crossover. Each 10% of the measured $13.9M a year
 repeat pool is about $1.4M a year (field-estimated repair spend, before oil).
 
-## The A/B pilot (built and enrolled, follow-up in progress)
+## The A/B pilot (designed, with cohorts assigned using historical data)
 
-Savings are measured by an experiment, so we built one. `python scripts/build_pilot.py` enrolls and
-randomizes real wells, and the manager portal's **A/B pilot** tab shows the plan and status.
+We designed a field trial to measure savings. `python scripts/build_pilot.py` uses the historical
+snapshot to identify eligible wells and assign them to cohorts. The manager portal's **A/B pilot**
+tab shows the trial design, cohort balance and statistical power.
 
 - **Population:** the 369 producing wells that had at least one repeat repair in the last 12 months
   (a repair job within 30 days of the previous one on the same well).
@@ -130,14 +131,12 @@ randomizes real wells, and the manager portal's **A/B pilot** tab shows the plan
   brackets a known 50% effect.
 - **Power at 183 wells per arm:** 24% for a 20% cut, 50% for a 30% cut, 96% for a 50% cut; the smallest
   effect with 80% power is 50%. Smaller effects need a longer pilot or more wells.
-- **Result:** the measured result reads out 12 months after enrollment (first read 2027-10-26) and will
-  replace the potential figures. Until then, the potential is about $5.0M a year at a 30% cut in repeat
-  repairs, up to about $9.1M at the 55% a published program achieved (range $1.7M to $9.1M, from the
-  measured $13.9M a year repeat-repair pool plus lost oil). The outcome is never simulated.
+- **Readout.** The 12-month follow-up would start when the field trial launches. The projected
+  savings are about $5.0M a year at a 30% cut in repeat repairs, up to about $9.1M at the 55% a published
+  program achieved (range $1.7M to $9.1M, from the measured $13.9M a year repeat-repair pool plus lost oil).
 
-**Outside "after" data: what exists and what it can and cannot show.** Data from our system on these wells
-cannot exist yet, because nothing has been deployed. Published before/after results from other operators do
-exist, and we looked (public supplementary data is allowed if disclosed; no external dataset feeds any model).
+**Published before/after results.** A field rollout would provide the outcome data for the WellSimple trial.
+Published results from other operators informed the savings scenarios. The models use the competition dataset.
 The closest documented case is a [JPT report](https://jpt.spe.org/applying-root-cause-failure-analysis-enhances-artificial-lift-performance)
 (June 2014) of IPTC paper 17230 by ExxonMobil and GE authors on a field in Chad:
 
@@ -209,7 +208,7 @@ with exact or tuned search chosen by measured recall.
 
 ### Hosted competition demo
 
-Open [WellSimple](https://wellsimple.holize.ca), sign in with the presenter credentials, select **At-risk wells**, and click **Score producing wells**. The browser runs the trained gradient-boosted trees on the actual fleet snapshot and ranks available wells by their 30-day repair probability. Select a well for related historical jobs and sensor-based component estimates. Assignments and crew submissions are shared across signed-in devices. The A/B pilot tab reports enrollment, baseline balance and statistical power.
+Open [WellSimple](https://wellsimple.holize.ca), sign in with the presenter credentials, select **At-risk wells**, and click **Score producing wells**. The browser runs the trained gradient-boosted trees on the actual fleet snapshot and ranks available wells by their 30-day repair probability. Select a well for related historical jobs and sensor-based component estimates. Assignments and crew submissions are shared across signed-in devices. The A/B pilot tab reports cohort sizes, baseline balance and statistical power.
 
 The three source Parquet files are used locally. The hosted API reads model inputs, fitted tree parameters, retrieval results, pilot statistics and shared crew state from the private `workspace.wellsimple` Databricks schema. The website authenticates as the scoped `wellsimple-hosted` service principal through the Pages secret `DATABRICKS_CLIENT_SECRET`. The production Pages secret `DEMO_PASSWORD` controls access for the username `demo`. The build directory contains only application code and static assets. The historical data is a fixed snapshot; automated refresh is not yet configured.
 
@@ -235,8 +234,8 @@ export DATA_DIR="/path/to/Competition Dataset"
 (it builds what is missing, starts the app and opens the browser). If `localhost` does not load, the app is
 not running: keep that window open, and try `http://127.0.0.1:8000/` instead.
 
-1. Score the wells and build the tables the portals read (about 1 to 2 minutes):
-   `python scripts/build_artifacts.py`, then enroll the A/B pilot: `python scripts/build_pilot.py`
+1. Score the wells and build the tables the portals read (about 1 to 2 minutes) with
+   `python scripts/build_artifacts.py`, then prepare the A/B pilot cohorts with `python scripts/build_pilot.py`.
 2. Start the app (loads in about 30 seconds):
    `python -m uvicorn wellsimple.server:load_app --factory --port 8000`
 3. Open the manager portal at <http://localhost:8000/> and the crew portal at
