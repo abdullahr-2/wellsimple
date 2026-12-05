@@ -1,9 +1,14 @@
+import {scoreHostedWells} from "./model.js";
 import {databricksApi} from './databricks_api.js';
+
+const portalAssets = new Set([
+  '/', '/index', '/index.html', '/crew', '/crew/', '/crew/index', '/crew/index.html',
+  '/static/manager.js', '/static/crew.js', '/static/common.js', '/static/app.css', '/static/wellsimple-logo.png'
+]);
 
 // The same two portals as FastAPI, backed by Databricks when configured.
 const jsonHeaders = {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store'};
 const json = value => Response.json(value, {headers: jsonHeaders});
-const jsonText = text => new Response(text, {headers: jsonHeaders});
 const rows = async statement => (await statement.all()).results;
 const fact = async (db, key) => JSON.parse(await db.prepare('SELECT value FROM facts WHERE key=?').bind(key).first('value'));
 
@@ -23,13 +28,22 @@ async function origin(db, crew) {
 }
 
 async function listWells(db, q, pilotMode) {
-  const sort = q.get('sort') || 'loss', limit = Number(q.get('limit') || 50);
+  const sort = q.get('sort') || 'loss', limit = Number(q.get('limit') || 30);
   const min = Number(q.get('min_risk') || 0);
-  valid(numberIn(min, 0, 1) && Number.isInteger(limit) && numberIn(limit, 1, 500), 'Invalid risk or limit');
+  valid(numberIn(min, 0, 1) && Number.isInteger(limit) && numberIn(limit, 1, 30), 'Invalid risk or limit');
   const order = {risk: "json_extract(listing,'$.p_repair') DESC", loss: "json_extract(listing,'$.expected_loss_mid') DESC",
     closest: 'distance IS NULL, distance ASC', furthest: 'distance IS NULL, distance DESC'};
   valid(Object.hasOwn(order, sort), 'Unknown priority');
   const from = await origin(db, q.get('crew_id'));
+  if (q.get('rescore') === 'true') {
+    const meta = await fact(db,'model');
+    const trees = await rows(db.prepare("SELECT value FROM facts WHERE key GLOB 'tree-*' ORDER BY key"));
+    valid(trees.length === meta.trees,'Incomplete model',503);
+    const records = await rows(db.prepare(`SELECT listing,inputs,
+      ((?=0 OR coalesce(arm,'')!='control') AND NOT EXISTS(SELECT 1 FROM assignments WHERE assignments.uwi=wells.uwi AND (status='resolved' OR ?=0))) AS visible FROM wells`).bind(Number(pilotMode), Number(q.get('include_assigned') === 'true')));
+    const fleet = {origin: from.coords, rows: records.map(r => [JSON.parse(r.listing), JSON.parse(r.inputs), r.visible])};
+    return json(scoreHostedWells({...meta, trees: trees.map(t => JSON.parse(t.value))}, fleet, q));
+  }
   // D1 evaluates distance and ordering before applying the requested limit.
   const sql = `WITH points AS (
     SELECT w.listing, json_extract(listing,'$.surface_latitude') AS lat, json_extract(listing,'$.surface_longitude') AS lon
@@ -152,18 +166,6 @@ async function apiRequest(request, url, env) {
   if (path === '/api/crews') return json(await rows(db.prepare('SELECT * FROM crews ORDER BY id')));
   if (path === '/api/wells') return listWells(db,q,pilotMode);
   if (path.startsWith('/api/wells/')) return wellDetail(db,decodeURIComponent(path.slice(11)), Number(q.get('k') || 5));
-  if (path === '/api/model') {
-    const meta = await fact(db,'model');
-    const trees = await rows(db.prepare("SELECT value FROM facts WHERE key GLOB 'tree-*' ORDER BY key"));
-    valid(trees.length === meta.trees,'Incomplete model',503);
-    return jsonText('{"base":'+meta.base+',"features":'+JSON.stringify(meta.features)+',"trees":['+trees.map(t=>t.value).join(',')+']}');
-  }
-  if (path === '/api/model/inputs') {
-    const from = await origin(db,q.get('crew_id'));
-    const records = await rows(db.prepare(`SELECT listing,inputs,
-      ((?=0 OR coalesce(arm,'')!='control') AND NOT EXISTS(SELECT 1 FROM assignments WHERE assignments.uwi=wells.uwi)) AS visible FROM wells`).bind(Number(pilotMode)));
-    return jsonText('{"origin":'+JSON.stringify(from.coords)+',"rows":['+records.map(r=>'['+r.listing+','+r.inputs+','+r.visible+']').join(',')+']}');
-  }
   if (path === '/api/assignments') {
     const status = q.get('status'), crew = q.get('crew_id');
     valid(!status || ['assigned','resolved'].includes(status), 'Invalid status');
@@ -196,6 +198,7 @@ export default {
         return Response.json({detail:'Databricks is not configured.'}, {status:503,headers:{'Cache-Control':'private, no-store'}});
       }
       // Keep credentials out of asset subrequests and authenticated responses out of shared caches.
+      valid(portalAssets.has(url.pathname), 'Unknown route', 404);
       const asset = await env.ASSETS.fetch(new Request(request.url, {method:request.method}));
       const result = new Response(asset.body,asset);
       result.headers.set('Cache-Control','private, no-store');

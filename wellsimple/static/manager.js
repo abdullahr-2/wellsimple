@@ -51,8 +51,7 @@ async function loadWells(rescore = false) {
   const q = new URLSearchParams({ sort: document.getElementById('sort').value, min_risk: document.getElementById('minrisk').value, limit: 30, scenario: scenario() });
   if (rescore === true) q.set('rescore', 'true');
   const crew = document.getElementById('origin').value; if (crew) q.set('crew_id', crew);
-  const r = rescore === true && typeof scoreHostedWells === 'function'
-    ? await scoreHostedWells(q) : await api('/api/wells?' + q);
+  const r = await api('/api/wells?' + q);
   S.wells = r.wells;
   const t = document.getElementById('wellsTable');
   const head = el('tr', {}, ...['Well', 'Risk', 'Expected loss', 'Why flagged', 'km', 'Assign'].map(h => el('th', { text: h })));

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {timingSafeEqual} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import vm from 'node:vm';
 import worker from '../pages/worker.js';
 
 const sqlite = new DatabaseSync(':memory:');
@@ -33,16 +32,17 @@ async function api(path,body) {
 }
 assert.equal((await worker.fetch(new Request(base+'/api/model'),env)).status,401);
 const overview = await api('/api/overview'), pilot = await api('/api/pilot');
-const model = await api('/api/model'), fleet = await api('/api/model/inputs');
-assert.equal(fleet.rows.length, overview.producing_wells);
+for (const path of ['/api/model', '/api/model/inputs']) assert.equal((await request(path)).status,404);
+assert.equal((await request('/api/wells?limit=31')).status,422);
 assert.equal(pilot.n_control + pilot.n_system, sqlite.prepare('SELECT count(*) AS n FROM wells WHERE arm IS NOT NULL').get().n);
-const scripts = vm.createContext({api,URLSearchParams});
-vm.runInContext(readFileSync(new URL('../pages/model.js',import.meta.url),'utf8'),scripts);
-let maxError = 0;
-for (const [well,inputs] of fleet.rows) maxError = Math.max(maxError, Math.abs(scripts.repairProbability(model,inputs)-well.p_repair));
-assert.ok(maxError < 1e-12, 'Browser predictions differ from sklearn');
 const params = new URLSearchParams({sort:'risk',min_risk:'0.4',limit:'30'});
-const scored = await scripts.scoreHostedWells(params), ranked = await api('/api/wells?'+params);
+const scored = await api('/api/wells?rescore=true&'+params), ranked = await api('/api/wells?'+params);
+assert.equal(scored.scored_wells, overview.producing_wells);
+assert.equal(scored.wells.length, 30);
+for (const [i, well] of scored.wells.entries()) {
+  assert.ok(Math.abs(well.p_repair - ranked.wells[i].p_repair) < 1e-12);
+  assert.ok(!('inputs' in well));
+}
 assert.equal(scored.high_risk_wells, overview.high_risk_wells);
 assert.equal(scored.wells.map(w=>w.uwi).join(','),ranked.wells.map(w=>w.uwi).join(','));
 for (const sort of ['closest','furthest','loss']) assert.ok((await api('/api/wells?sort='+sort)).wells.length);
@@ -58,5 +58,5 @@ await api('/api/assignments/'+id+'/complete',{work_done:['Replaced pump rotor'],
 assert.equal((await api('/api/assignments?status=resolved'))[0].id,id);
 assert.equal((await request('/api/assignments/'+id+'/complete',{note:'Duplicate'})).status,409);
 assert.ok(sqlite.prepare('SELECT vector FROM note_vectors WHERE aid=?').get(id).vector.length > 10);
-console.log('Verified',fleet.rows.length,'predictions; max error',maxError,';',scored.high_risk_wells,'high risk;',
+console.log('Verified',scored.scored_wells,'wells scored;',scored.high_risk_wells,'high risk;',
   pilot.n_system,'system /',pilot.n_control,'control. Pilot, retrieval, assignment, completion and access checks passed.');

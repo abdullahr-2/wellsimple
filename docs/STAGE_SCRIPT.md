@@ -108,7 +108,7 @@ refreshes everything in about five minutes. Let's show you.
 
 **Manager · Abdullah (about 1:15)**
 1. Overview: point to "Act on these 10 first" and the "worst 10% of wells take 35%" chart (about 10 s each).
-2. At-risk wells: click **Score producing wells** (the model scores every well live in the browser). Switch Priority to
+2. At-risk wells: click **Score producing wells** (the model scores every well on the server). Switch Priority to
    "Closest first", then back.
 3. Click a well: why it's flagged, the likely failing part, and real past jobs with how long they lasted.
 4. Assign it to **Crew 1**.

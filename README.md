@@ -208,7 +208,9 @@ with exact or tuned search chosen by measured recall.
 
 ### Hosted competition demo
 
-Open [WellSimple](https://wellsimple.holize.ca), sign in with the presenter credentials, select **At-risk wells**, and click **Score producing wells**. The browser runs the trained gradient-boosted trees on the actual fleet snapshot and ranks available wells by their 30-day repair probability. Select a well for related historical jobs and sensor-based component estimates. Assignments and crew submissions are shared across signed-in devices. The A/B pilot tab reports cohort sizes, baseline balance and statistical power.
+Open [WellSimple](https://wellsimple.holize.ca), sign in with the presenter credentials, select **At-risk wells**, and click **Score producing wells**. The authenticated API runs the trained gradient-boosted trees on the actual fleet snapshot and ranks available wells by their 30-day repair probability. Select a well for related historical jobs and sensor-based component estimates. Assignments and crew submissions are shared across signed-in devices. The A/B pilot tab reports cohort sizes, baseline balance and statistical power.
+
+Strathcona Resources provided the well data for the DSMLC datathon. The datasets are for demonstration only and must not be redistributed.
 
 The three source Parquet files are used locally. The hosted API reads model inputs, fitted tree parameters, retrieval results, pilot statistics and shared crew state from the private `workspace.wellsimple` Databricks schema. The website authenticates as the scoped `wellsimple-hosted` service principal through the Pages secret `DATABRICKS_CLIENT_SECRET`. The production Pages secret `DEMO_PASSWORD` controls access for the username `demo`. The build directory contains only application code and static assets. The historical data is a fixed snapshot; automated refresh is not yet configured.
 

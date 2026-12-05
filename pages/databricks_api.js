@@ -1,3 +1,4 @@
+import {scoreHostedWells} from "./model.js";
 import {query} from './databricks.js';
 
 const schema = 'workspace.wellsimple.';
@@ -185,18 +186,18 @@ export async function databricksApi(request, env) {
       resolved_count:snapshot.assignments.filter(a=>a.status==='resolved').length});
     if (path === '/api/pilot') return json({...data.pilot,pilot_mode:pilotMode});
     if (path === '/api/crews') return json(snapshot.crews);
-    if (path === '/api/model') {
-      const meta=data.model, trees=Object.keys(data).filter(k=>k.startsWith('tree-')).sort().map(k=>data[k]);
-      requireValue(trees.length===meta.trees,'Incomplete model',503);
-      return json({...meta,trees});
-    }
     const from = origin(snapshot,data,q.get('crew_id'));
     const visible = w => !(pilotMode && w.arm==='control') &&
       !snapshot.assignments.some(a=>a.uwi===w.uwi && (a.status==='resolved' || q.get('include_assigned')!=='true'));
-    if (path === '/api/model/inputs') return json({origin:from.coords,rows:fleet.map(w=>[w.listing,w.inputs,Number(visible(w))])});
     if (path === '/api/wells') {
-      const sort=q.get('sort')||'loss', limit=Number(q.get('limit')||50), min=Number(q.get('min_risk')||0), scenario=q.get('scenario')||'mid';
-      requireValue(['loss','risk','closest','furthest'].includes(sort) && ['low','mid'].includes(scenario) && Number.isInteger(limit) && inRange(limit,1,500) && inRange(min,0,1),'Invalid filter');
+      const sort=q.get('sort')||'loss', limit=Number(q.get('limit')||30), min=Number(q.get('min_risk')||0), scenario=q.get('scenario')||'mid';
+      requireValue(['loss','risk','closest','furthest'].includes(sort) && ['low','mid'].includes(scenario) && Number.isInteger(limit) && inRange(limit,1,30) && inRange(min,0,1),'Invalid filter');
+      if (q.get('rescore') === 'true') {
+        const trees = Object.keys(data).filter(k => k.startsWith('tree-')).sort().map(k => data[k]);
+        requireValue(trees.length === data.model.trees, 'Incomplete model', 503);
+        const rows = fleet.map(w => [w.listing, w.inputs, visible(w)]);
+        return json(scoreHostedWells({...data.model, trees}, {origin: from.coords, rows}, q));
+      }
       const ranked=fleet.filter(w=>visible(w) && w.listing.p_repair>=min).map(w=>({...w.listing,
         distance_km:distance(...from.coords,w.listing.surface_latitude,w.listing.surface_longitude)}));
       ranked.sort((a,b) => {

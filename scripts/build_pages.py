@@ -12,13 +12,10 @@ def build():
     (DEST / "crew").mkdir(exist_ok=True)
     for name in ("manager.js", "crew.js", "common.js", "app.css", "wellsimple-logo.png"):
         copyfile(STATIC / name, DEST / "static" / name)
-    copyfile(ROOT / "pages" / "model.js", DEST / "static" / "model.js")
-    manager = (STATIC / "manager.html").read_text(encoding="utf-8")
-    manager = manager.replace('<script src="/static/manager.js">', '<script src="/static/model.js"></script>\n<script src="/static/manager.js">')
-    (DEST / "index.html").write_text(manager, encoding="utf-8")
+    copyfile(STATIC / "manager.html", DEST / "index.html")
     copyfile(STATIC / "crew.html", DEST / "crew" / "index.html")
     copyfile(ROOT / "pages" / "worker.js", DEST / "_worker.js")
-    for name in ("databricks.js", "databricks_api.js"):
+    for name in ("databricks.js", "databricks_api.js", "model.js"):
         copyfile(ROOT / "pages" / name, DEST / name)
     print(DEST)
 
